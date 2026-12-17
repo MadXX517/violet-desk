@@ -1,0 +1,26 @@
+# Build artifacts
+.build/
+dist/
+**/bin/
+**/obj/
+server/bin/
+*.exe
+*.pdb
+*.cache
+
+# Local configuration and runtime state
+config.json
+logs/
+hud-shot.png
+*.log
+*.pid
+stop.flag
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db

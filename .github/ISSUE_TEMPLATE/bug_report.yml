@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in Violet HUD or Violet Dock does not work correctly
+title: "[bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Violet Desk version
+      placeholder: v1.0.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      placeholder: Windows 11 24H2 (26100)
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: GPU / CPU / display setup
+      description: This helps when the issue is sensor- or DPI-related.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Attach or paste `hud.log` / `dock.log` from the installation folder.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues first.
+          required: true
+        - label: I removed personal information from logs and screenshots.
+          required: true

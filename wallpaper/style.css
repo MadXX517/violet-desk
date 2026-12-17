@@ -1,0 +1,753 @@
+/* Violet HUD - minimal purple
+   Tuned for a desktop wallpaper: soft, low-contrast, readable from a distance. */
+
+:root {
+  --bg: #08060d;
+  --ink: #ece9f6;
+  --muted: #827c9c;
+  --faint: #4b4560;
+  --line: rgba(150, 130, 220, 0.10);
+
+  --accent: #a06bff;
+  --cpu-c1: #6f5bff;
+  --cpu-c2: #b98cff;
+  --gpu-c1: #9b5cff;
+  --gpu-c2: #eaa8ff;
+
+  /* vh alone collapses when the web view is shorter than the screen:      take whichever of height/width is larger, then apply the user scale. */   --ui-scale: 1;   --ring-base: clamp(300px, max(33vh, 20vw), 680px);   --ring-size: calc(var(--ring-base) * var(--ui-scale));
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* Hover panels only: they are read up close for a moment, so they run a step
+     larger than the always-visible dock and stat text. */
+  --panel-fs: clamp(14px, max(1.75vh, 0.85vw), 22px);
+  --panel-fs-sm: clamp(12px, max(1.5vh, 0.72vw), 19px);
+  --panel-head: clamp(13px, max(1.6vh, 0.78vw), 21px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
+    "PingFang SC", system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+  user-select: none;
+}
+
+.stage {
+  position: relative;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  padding:
+    clamp(24px, 4vh, 52px)
+    clamp(32px, 4.6vw, 84px)
+    clamp(56px, 6.4vh, 92px);
+  background:
+    radial-gradient(1250px 660px at 50% -10%, rgba(120, 74, 255, 0.17), transparent 62%),
+    radial-gradient(950px 760px at 6% 112%, rgba(90, 60, 200, 0.11), transparent 60%),
+    radial-gradient(950px 760px at 94% 112%, rgba(160, 80, 220, 0.09), transparent 60%),
+    var(--bg);
+  overflow: hidden;
+}
+
+/* ------------------------------------------------- OS Waves background layer
+   Wallpaper Engine's "OS Waves" draws each band as a nearly solid rectangle
+   whose top edge turns into a sine wave once the waterwaves shader displaces
+   the UVs. Same result here with an SVG path, so the whole thing is two paths
+   and a scroll animation. */
+html.waves-on { --bg: var(--wave-bg, #2b0a4d); }
+
+.bgwaves {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* brightness baked into colors by applyWaves() — no CSS filter layer needed */
+  contain: layout paint;
+  transform: translate3d(var(--par-x, 0px), var(--par-y, 0px), 0);
+  transition: transform 0.55s var(--ease);
+}
+.bgwaves[hidden] { display: none; }
+
+.wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  will-change: transform;
+}
+.wave path {
+  stroke: none;
+  /* drop-shadow replaced by .bgwaves::after gradient — same edge darkening, no GPU filter */
+}
+/* Cheap substitute for the per-path drop-shadow: one static gradient over the whole waves area */
+.bgwaves::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(to bottom,
+    rgba(6, 2, 14, 0.44) 0%,
+    rgba(6, 2, 14, 0.14) 3.5%,
+    transparent 9%);
+}
+.wave-upper { animation: waveScroll var(--wave-dur, 60s) linear infinite; }
+.wave-lower { animation: waveScroll var(--wave-dur-low, 68s) linear infinite; }
+
+@keyframes waveScroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+/* Keeps the case readable on a saturated background without hiding the waves. */
+.bgscrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease);
+  background:
+    radial-gradient(118% 86% at 50% 42%, rgba(8, 6, 13, 0.08) 0%, rgba(8, 6, 13, 0.5) 72%, rgba(8, 6, 13, 0.74) 100%),
+    linear-gradient(180deg, rgba(8, 6, 13, 0.3) 0%, rgba(8, 6, 13, 0.14) 38%, rgba(8, 6, 13, 0.58) 100%);
+}
+html.waves-on .bgscrim { opacity: 1; }
+html.waves-on .glow { opacity: 0.22; }
+
+/* soft breathing light behind the composition
+   multi-stop gradient replaces filter:blur(90px) — same visual softness, no GPU filter layer */
+.glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.glow-a {
+  width: 72vw; height: 72vw;
+  left: 50%; top: -4%;
+  background: radial-gradient(circle,
+    rgba(124, 92, 255, 0.20) 0%,
+    rgba(100, 70, 220, 0.09) 38%,
+    rgba(80, 50, 190, 0.03) 58%,
+    transparent 72%);
+  animation: breathe-a 22s var(--ease) infinite;
+}
+.glow-b {
+  width: 54vw; height: 54vw;
+  left: -6%; bottom: -20%;
+  background: radial-gradient(circle,
+    rgba(150, 90, 255, 0.14) 0%,
+    rgba(120, 70, 220, 0.06) 38%,
+    transparent 62%);
+  animation: breathe-b 30s var(--ease) infinite;
+}
+@keyframes breathe-a {
+  0%, 100% { opacity: 0.34; transform: translateX(-50%) scale(1); }
+  50%      { opacity: 0.56; transform: translateX(-50%) scale(1.07); }
+}
+@keyframes breathe-b {
+  0%, 100% { opacity: 0.24; transform: scale(1); }
+  50%      { opacity: 0.42; transform: scale(1.14); }
+}
+
+/* fine film grain keeps large flat areas from banding */
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.032;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,\
+<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'>\
+<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter>\
+<rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+
+/* ------------------------------------------------------------------ topbar */
+
+.topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 3;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: clamp(12px, max(1.4vh, 0.66vw), 19px);
+  letter-spacing: 0.3em;
+  color: var(--muted);
+}
+.brand .dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px 2px rgba(160, 107, 255, 0.75);
+  align-self: center;
+}
+.brand-name { color: #c2bbdc; font-weight: 500; }
+
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(12px, max(1.4vh, 0.66vw), 19px);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: inherit;
+  font-weight: 500;
+  letter-spacing: 0.10em;
+  color: #cbbcf5;
+  transition: color 0.5s;
+  white-space: nowrap;
+}
+.badge:not(.ghost)::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+  flex: none;
+}
+.badge.ghost {
+  color: var(--muted);
+  font-weight: 400;
+}
+.badge[data-kind="performance"] { color: #f2dcff; }
+.badge[data-kind="saver"] { color: #b9d9f5; }
+.badge[data-kind="unknown"] { color: var(--faint); }
+.badge[data-kind="unknown"]:not(.ghost)::before { box-shadow: none; opacity: 0.5; }
+
+.badge-sep {
+  width: 1px;
+  height: 0.85em;
+  background: rgba(255, 255, 255, 0.12);
+  flex: none;
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(10px, max(1.15vh, 0.55vw), 15px);
+  letter-spacing: 0.20em;
+  color: var(--faint);
+  padding-left: 0;
+}
+.status-dot {
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: #4b4560;
+  transition: background 0.4s, box-shadow 0.4s;
+}
+.live[data-state="live"] .status-dot {
+  background: #74e0a8;
+  box-shadow: 0 0 10px rgba(116, 224, 168, 0.85);
+}
+.live[data-state="live"] { color: #6f947f; }
+.live[data-state="dead"] .status-dot { background: #e0577a; box-shadow: 0 0 10px rgba(224, 87, 122, 0.85); }
+.live[data-state="dead"] { color: #b06a80; }
+
+/* cluster and dock travel together, centred as one block */
+.body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(26px, 4.6vh, 62px);
+  min-height: 0;
+}
+
+/* ----------------------------------------------------------------- cluster */
+
+.cluster {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  justify-items: center;
+  gap: clamp(20px, 3.4vw, 76px);
+  min-height: 0;
+}
+
+/* -------------------------------------------------------------------- card */
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(16px, 2.4vh, 30px);
+  outline: none;
+}
+
+.ring {
+  position: relative;
+  width: var(--ring-size);
+  height: var(--ring-size);
+}
+
+.ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.ticks line {
+  stroke: rgba(180, 160, 255, 0.14);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.ticks line.major { stroke: rgba(190, 170, 255, 0.32); }
+
+.track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.05);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transform: rotate(150deg);
+  transform-origin: 120px 120px;
+}
+.track.thin { stroke-width: 2.5; stroke: rgba(255, 255, 255, 0.035); }
+
+.arc {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transform: rotate(150deg);
+  transform-origin: 120px 120px;
+  stroke-dasharray: 0 9999;
+  filter: drop-shadow(0 0 12px rgba(150, 110, 255, 0.55));
+}
+.arc.thin {
+  stroke-width: 2.5;
+  stroke: rgba(200, 175, 255, 0.5);
+  filter: none;
+}
+
+.readout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.tag {
+  font-size: clamp(11px, max(1.25vh, 0.6vw), 17px);
+  letter-spacing: 0.44em;
+  color: var(--faint);
+  margin-left: 0.44em;
+  margin-bottom: 4px;
+}
+
+.big {
+  display: flex;
+  align-items: flex-start;
+  line-height: 0.9;
+  font-weight: 200;
+  letter-spacing: -0.04em;
+  font-size: calc(var(--ring-size) * 0.29);
+  color: var(--ink);
+  transition: color 0.6s;
+}
+.big i {
+  font-size: 0.25em;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  margin-top: 0.55em;
+  margin-left: 0.2em;
+}
+
+.sub {
+  font-size: calc(var(--ring-size) * 0.05);
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  margin-top: 2px;
+}
+.sub span { color: #cdc6e4; font-weight: 400; }
+.sub em { font-style: normal; color: var(--faint); margin-right: 0.3em; }
+
+/* stats under each ring */
+.stats {
+  display: flex;
+  gap: clamp(22px, 3vw, 60px);
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 88px;
+}
+.stat b {
+  font-weight: 300;
+  font-size: clamp(16px, max(1.9vh, 0.92vw), 30px);
+  color: #e6e0f3;
+  letter-spacing: 0.01em;
+}
+.stat span {
+  font-size: clamp(11px, max(1.3vh, 0.62vw), 18px);
+  letter-spacing: 0.24em;
+  color: #6f6889;
+}
+
+/* hover / focus detail panel */
+.detail {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  width: calc(var(--ring-size) + 170px);
+  transform: translate(-50%, -10px);
+  padding: 20px 24px 22px;
+  border-radius: 14px;
+  /* Opaque on purpose: the panel overlaps the stat row below it, and letting the
+     numbers show through reads as a rendering bug. */
+  background: rgba(11, 8, 19, 0.975);
+  border: 1px solid rgba(150, 130, 220, 0.14);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s var(--ease), transform 0.28s var(--ease);
+  z-index: 7;
+}
+.card:hover .detail,
+.card:focus-visible .detail,
+.card.pinned .detail {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+/* while a panel is open, step the stat row back so the panel owns the space */
+.cluster:hover ~ .dock,
+.body.pinned .dock {
+  opacity: 0.14;
+  transition: opacity 0.28s var(--ease);
+}
+.dock { transition: opacity 0.28s var(--ease); }
+
+.detail-head {
+  font-size: var(--panel-head);
+  letter-spacing: 0.2em;
+  color: #7a7296;
+  margin-bottom: 10px;
+}
+
+.spark { width: 100%; height: 70px; display: block; overflow: visible; }
+.spark .area { fill: rgba(150, 110, 255, 0.16); }
+.spark .line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+
+.cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-top: 11px;
+}
+.cores:empty { display: none; }
+.core {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--panel-fs-sm);
+  color: #7a7394;
+}
+.core i {
+  display: block;
+  width: 34px; height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.core i em {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cpu-c1), var(--cpu-c2));
+}
+
+.detail-note {
+  margin-top: 10px;
+  font-size: clamp(12px, max(1.4vh, 0.66vw), 18px);
+  line-height: 1.6;
+  color: var(--muted);
+}
+.detail-note:empty { display: none; }
+
+/* ------------------------------------------------------------------ center */
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.2vh, 16px);
+  text-align: center;
+  min-width: 0;
+}
+
+.clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  font-size: clamp(64px, max(11vh, 6.2vw), 260px);
+  font-weight: 200;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: #f4f1fc;
+  text-shadow: 0 0 70px rgba(150, 110, 255, 0.35);
+}
+.clock .ss {
+  font-size: 0.29em;
+  font-weight: 300;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: 0.12em;
+}
+
+.date {
+  font-size: clamp(12px, max(1.5vh, 0.72vw), 20px);
+  letter-spacing: 0.26em;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+
+/* -------------------------------------------------------------------- dock */
+
+.dock {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(20px, 3vw, 52px);
+  width: 100%;
+  max-width: min(1600px, 66vw);
+  margin: 0 auto;
+  padding-top: clamp(16px, 2.4vh, 26px);
+  border-top: 1px solid var(--line);
+}
+
+.dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-item .k {
+  font-size: clamp(11px, max(1.25vh, 0.6vw), 17px);
+  letter-spacing: 0.26em;
+  color: #6a6384;
+  white-space: nowrap;
+}
+.dock-item .v {
+  font-size: clamp(15px, max(2vh, 0.95vw), 30px);
+  font-weight: 300;
+  color: #ddd7ef;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.dock-item .v b { font-weight: 300; }
+.dock-item .v em { font-style: normal; color: var(--faint); font-size: 0.78em; }
+.dock-item .v.down { color: #cdc6e6; }
+.dock-item .v.up { color: #9a92b8; }
+.dock-item .sub {
+  font-size: clamp(12px, max(1.4vh, 0.66vw), 19px);
+  color: #6a6384;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 13px;
+}
+
+/* Hover panel for the memory / vram cells. The dock sits at the bottom, so the
+   panel opens upward; it must stay opaque or the stat rows bleed through. */
+.dock-item.has-detail { position: relative; cursor: default; }
+
+.dock-detail {
+  position: absolute;
+  left: -16px;
+  bottom: calc(100% + 14px);
+  min-width: clamp(240px, 19vw, 340px);
+  padding: 19px 24px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(11, 8, 19, 0.975);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  z-index: 6;
+}
+.dock-item.has-detail:hover .dock-detail,
+.dock-item.has-detail:focus-within .dock-detail {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.dock-detail .row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 7px 0;
+  font-size: var(--panel-fs);
+  white-space: nowrap;
+}
+.dock-detail .row span { color: #7a7394; letter-spacing: 0.05em; }
+.dock-detail .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.045); }
+.dock-detail .row span { color: #6a6384; letter-spacing: 0.05em; }
+.dock-detail .row b { font-weight: 400; color: #ddd7ef; }
+/* The proxy chain can run to three or four hops, so it wraps instead of
+   overflowing the column. */
+.dock-detail .row.chain { align-items: flex-start; }
+.dock-detail .row.chain b { white-space: normal; text-align: right; line-height: 1.5; }
+
+/* Proxy cell: two columns so the status rows and the per-process leaderboard
+   share one panel without pushing it off the top of the screen. */
+.dock-item .v.small { font-size: clamp(13px, max(1.6vh, 0.78vw), 23px); }
+
+.dock-detail-wide {
+  min-width: clamp(660px, 54vw, 960px);
+  padding: 20px 26px;
+}
+/* Last dock cell: anchor to the right edge or the panel runs off screen. */
+.dock-item:last-child .dock-detail { left: auto; right: -14px; }
+
+.dock-detail .cols {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.15fr);
+  gap: 24px;
+}
+.dock-detail .col { min-width: 0; }
+.dock-detail .col-head {
+  font-size: clamp(10px, max(1.15vh, 0.55vw), 15px);
+  letter-spacing: 0.16em;
+  color: #6a6384;
+  padding-bottom: 7px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.proc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px 88px 98px;
+  gap: 8px;
+  align-items: baseline;
+  font-size: var(--panel-fs-sm);
+  white-space: nowrap;
+}
+.proc-row { padding: 8px 0; }
+.proc-row + .proc-row { border-top: 1px solid rgba(255, 255, 255, 0.04); }
+.proc.head { color: #5b5573; letter-spacing: 0.06em; padding-bottom: 2px; }
+/* Two lines under each process: the rule that matched, then the hop chain down
+   to the concrete node that carried the traffic. */
+.proc-rule,
+.proc-chain {
+  margin-top: 3px;
+  font-size: clamp(12px, max(1.35vh, 0.64vw), 17px);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.proc-rule { color: #7a7394; }
+.proc-chain { margin-top: 1px; color: #9a92b8; }
+.proc .nm { color: #cfc9e4; overflow: hidden; text-overflow: ellipsis; }
+.proc .cn { color: #6a6384; text-align: right; }
+.proc .rt { color: #9a92b8; text-align: right; }
+.proc .tt { color: #ddd7ef; text-align: right; }
+.proc .rt.idle { color: #4b4560; }
+.procs:empty::after {
+  content: "暂无流量";
+  color: #4b4560;
+  font-size: var(--panel-fs-sm);
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  max-width: 190px;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--cpu-c1), var(--cpu-c2));
+  transition: width 0.7s var(--ease);
+}
+
+/* ------------------------------------------------------------------- state */
+
+.dim { color: var(--faint) !important; }
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translate(-50%, 12px);
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgba(30, 14, 24, 0.94);
+  border: 1px solid rgba(224, 87, 122, 0.3);
+  color: #f0c6d2;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
+  z-index: 9;
+  max-width: 70vw;
+  text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Compact layouts: keep everything on one screen. */
+@media (max-height: 760px) {
+  .detail { display: none; }
+  .stats { gap: 14px; }
+}
+@media (max-width: 1000px) {
+  .cluster { grid-template-columns: 1fr; gap: 16px; }
+  .stats, .dock-item .sub { display: none; }
+  .dock { grid-template-columns: repeat(2, 1fr); }
+}

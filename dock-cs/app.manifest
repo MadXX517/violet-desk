@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="VioletDock.app" />
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <!-- Port of Dpi.Enable(). The script called SetProcessDpiAwarenessContext(-4) at
+           runtime; .NET 8 WPF has already fixed the awareness level before Main runs,
+           so the same declaration has to be made in the manifest. Without it the
+           process is DPI-unaware: monitor rects come back virtualised (2133x1333)
+           and every SetRect is rescaled by WPF. -->
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+  <!-- Window actions (activate/close/minimize/move) are refused by the OS when this
+       process runs at a lower integrity level than the target window. Without this block
+       every menu action silently fails on windows that were started elevated. -->
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo></assembly>

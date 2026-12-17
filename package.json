@@ -1,0 +1,19 @@
+{
+  "name": "violet-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Violet Desk — a lightweight Windows performance HUD and desktop dock",
+  "license": "MIT",
+  "main": "server/index.mjs",
+  "scripts": {
+    "prestart": "node tools/prepare-counter.mjs",
+    "start": "node server/index.mjs",
+    "build:counter": "node tools/prepare-counter.mjs",
+    "build:installer": "node tools/build-release.mjs",
+    "test": "node tests/run-tests.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,72 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Node tests
+        run: npm test
+
+      - name: Build HUD
+        run: dotnet build hud-cs\VioletHud.csproj -c Release --nologo
+
+      - name: Build Dock
+        run: dotnet build dock-cs\VioletDock.csproj -c Release --nologo
+
+      - name: Build counter helper
+        run: dotnet build tools\VioletCounter\VioletCounter.csproj -c Release --nologo
+
+      - name: Build installer
+        run: node tools\build-release.mjs
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: violet-desk-windows-x64
+          path: |
+            dist/VioletDesk-Setup.exe
+            dist/VioletDeskUninstall.exe
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: violet-desk-windows-x64
+          path: dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/VioletDesk-Setup.exe \
+            dist/VioletDeskUninstall.exe \
+            --title "Violet Desk ${GITHUB_REF_NAME}" \
+            --generate-notes

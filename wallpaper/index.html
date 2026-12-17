@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Violet HUD</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="stage">
+
+  <!-- OS Waves background: two sine bands, same construction as the scene pack
+       (a solid band whose top edge is a sine curve). -->
+  <div class="bgwaves" id="bgwaves" aria-hidden="true">
+    <svg class="wave wave-upper" viewBox="0 0 200 100" preserveAspectRatio="none">
+      <path id="waveUpperPath" d=""></path>
+    </svg>
+    <svg class="wave wave-lower" viewBox="0 0 200 100" preserveAspectRatio="none">
+      <path id="waveLowerPath" d=""></path>
+    </svg>
+  </div>
+  <div class="bgscrim"></div>
+
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+  <div class="grain"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="brand-name">VIOLET</span>
+    </div>
+    <div class="badges">
+      <span class="badge" id="modeBadge" data-kind="unknown">性能模式</span>
+      <span class="badge-sep"></span>
+      <span class="badge ghost" id="gpuModeBadge" data-kind="unknown">显卡模式</span>
+      <span class="badge-sep"></span>
+      <span class="live" id="status" data-state="reconnect">
+        <span class="status-dot"></span><span id="statusText">连接中</span>
+      </span>
+    </div>
+  </header>
+
+  <div class="body">
+
+  <main class="cluster">
+
+    <!-- ------------------------------------------------ CPU -->
+    <section class="card" id="cpuCard" tabindex="0">
+      <div class="ring">
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="cpuGrad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="var(--cpu-c1)"/>
+              <stop offset="100%" stop-color="var(--cpu-c2)"/>
+            </linearGradient>
+          </defs>
+          <g class="ticks" id="cpuTicks"></g>
+          <circle class="track" cx="120" cy="120" r="100"/>
+          <circle class="arc" id="cpuArc" cx="120" cy="120" r="100" stroke="url(#cpuGrad)"/>
+          <circle class="track thin" cx="120" cy="120" r="82"/>
+          <circle class="arc thin" id="cpuLoadArc" cx="120" cy="120" r="82"/>
+        </svg>
+        <div class="readout">
+          <div class="tag">CPU</div>
+          <div class="big"><span id="cpuTemp">—</span><i>°C</i></div>
+          <div class="sub"><span id="cpuLoad">—</span><em>%</em> 占用</div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b id="cpuClock">—</b><span>平均频率</span></div>
+        <div class="stat"><b id="cpuPower">—</b><span>功耗</span></div>
+        <div class="stat"><b id="cpuVolt">—</b><span>电压</span></div>
+      </div>
+
+      <div class="detail" id="cpuDetail">
+        <div class="detail-head">温度 · 最近 15 分钟</div>
+        <svg class="spark" id="cpuSpark" viewBox="0 0 240 56" preserveAspectRatio="none"></svg>
+        <div class="cores" id="cpuCores"></div>
+        <div class="detail-note" id="cpuNote"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------- center -->
+    <section class="center">
+      <div class="clock" id="clock"><span class="hm">--:--</span><small class="ss">:--</small></div>
+      <div class="date" id="date">&nbsp;</div>
+
+    </section>
+
+    <!-- ------------------------------------------------ GPU -->
+    <section class="card" id="gpuCard" tabindex="0">
+      <div class="ring">
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="gpuGrad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="var(--gpu-c1)"/>
+              <stop offset="100%" stop-color="var(--gpu-c2)"/>
+            </linearGradient>
+          </defs>
+          <g class="ticks" id="gpuTicks"></g>
+          <circle class="track" cx="120" cy="120" r="100"/>
+          <circle class="arc" id="gpuArc" cx="120" cy="120" r="100" stroke="url(#gpuGrad)"/>
+          <circle class="track thin" cx="120" cy="120" r="82"/>
+          <circle class="arc thin" id="gpuLoadArc" cx="120" cy="120" r="82"/>
+        </svg>
+        <div class="readout">
+          <div class="tag">GPU</div>
+          <div class="big"><span id="gpuTemp">—</span><i>°C</i></div>
+          <div class="sub"><span id="gpuLoad">—</span><em>%</em> 占用</div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b id="gpuClock">—</b><span>频率</span></div>
+        <div class="stat"><b id="gpuPower">—</b><span>功耗</span></div>
+        <div class="stat"><b id="gpuMemClock">—</b><span>显存</span></div>
+      </div>
+
+      <div class="detail" id="gpuDetail">
+        <div class="detail-head">温度 · 最近 15 分钟</div>
+        <svg class="spark" id="gpuSpark" viewBox="0 0 240 56" preserveAspectRatio="none"></svg>
+        <div class="cores" id="gpuCores"></div>
+        <div class="detail-note" id="gpuNote"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="dock">
+    <div class="dock-item has-detail">
+      <span class="k">内存</span>
+      <span class="v"><b id="memPct">—</b><em> %</em></span>
+      <span class="bar"><i id="memBar"></i></span>
+      <span class="sub" id="memText">—</span>
+      <span class="sub" id="memSub2">—</span>
+      <div class="dock-detail">
+        <div class="row"><span>物理内存</span><b id="memDPhys">—</b></div>
+        <div class="row"><span>可用</span><b id="memDFree">—</b></div>
+        <div class="row"><span>已提交</span><b id="memDCommit">—</b></div>
+        <div class="row"><span>系统缓存</span><b id="memDCache">—</b></div>
+        <div class="row"><span>分页 / 非分页池</span><b id="memDPool">—</b></div>
+        <div class="row"><span>进程 / 线程</span><b id="memDProc">—</b></div>
+        <div class="row"><span>内存条</span><b id="memDDimm">—</b></div>
+      </div>
+    </div>
+    <div class="dock-item has-detail">
+      <span class="k">显存</span>
+      <span class="v"><b id="vramUsed">—</b><em> GB</em></span>
+      <span class="bar"><i id="vramBar"></i></span>
+      <span class="sub" id="vramText">—</span>
+      <span class="sub" id="vramSub2">—</span>
+      <div class="dock-detail">
+        <div class="row"><span>已用 / 总量</span><b id="vramDUse">—</b></div>
+        <div class="row"><span>空闲</span><b id="vramDFree">—</b></div>
+        <div class="row"><span>驱动保留</span><b id="vramDReserved">—</b></div>
+        <div class="row"><span>显存频率</span><b id="vramDClock">—</b></div>
+        <div class="row"><span>控制器占用</span><b id="vramDLoad">—</b></div>
+      </div>
+    </div>
+    <div class="dock-item">
+      <span class="k">网络</span>
+      <span class="v down">↓ <b id="netRx">—</b></span>
+      <span class="v up">↑ <b id="netTx">—</b></span>
+    </div>
+    <div class="dock-item">
+      <span class="k">磁盘</span>
+      <span class="v down">读 <b id="diskRead">—</b></span>
+      <span class="v up">写 <b id="diskWrite">—</b></span>
+    </div>
+    <div class="dock-item has-detail proxy-cell">
+      <span class="k">代理</span>
+      <span class="v small" id="proxyNode">—</span>
+      <span class="sub" id="proxyMeta">—</span>
+      <span class="sub" id="proxyPlaceProxy">—</span>
+      <span class="sub" id="proxyPlaceDirect">—</span>
+      <div class="dock-detail dock-detail-wide">
+        <div class="cols">
+          <div class="col" id="proxyStatus"></div>
+          <div class="col col-procs">
+            <div class="col-head">流量 Top 5 · 本次运行</div>
+            <div class="procs" id="proxyProcs"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>
