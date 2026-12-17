@@ -12,6 +12,32 @@ import {
 import { createProxyCollector } from './proxy.mjs';
 import { createHudState } from './state.mjs';
 
+/* ------------------------------------------------------------- console pipe */
+
+// The HUD launches this server with piped stdout/stderr. If the HUD process is
+// killed first, the pipe closes and the next console write emits EPIPE. Without
+// these guards Node raises an uncaughtException, whose handler logs again and
+// recurses forever. Mute console output after a broken pipe; the file log and
+// the HTTP server keep working until the parent watchdog stops this process.
+let consoleBroken = false;
+function onConsoleError(err) {
+  const code = err && err.code;
+  if (code === 'EPIPE' || code === 'ERR_STREAM_DESTROYED' || code === 'ERR_STREAM_WRITE_AFTER_END') {
+    consoleBroken = true;
+  }
+}
+if (process.stdout && typeof process.stdout.on === 'function') process.stdout.on('error', onConsoleError);
+if (process.stderr && typeof process.stderr.on === 'function') process.stderr.on('error', onConsoleError);
+
+function writeConsole(method, ...parts) {
+  if (consoleBroken) return;
+  try {
+    console[method](...parts);
+  } catch (err) {
+    onConsoleError(err);
+  }
+}
+
 /* ------------------------------------------------------------------ config */
 
 const DEFAULTS = {
@@ -40,7 +66,7 @@ function loadConfig() {
     // Strip a UTF-8 BOM: PowerShell's Set-Content adds one, and JSON.parse chokes on it.
     file = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
   } catch (err) {
-    if (err.code !== 'ENOENT') console.error(`[config] ${configPath}: ${err.message}`);
+    if (err.code !== 'ENOENT') writeConsole('error', `[config] ${configPath}: ${err.message}`);
   }
   const cfg = deepMerge(DEFAULTS, file);
   const argvPort = process.argv.find((a) => a.startsWith('--port='));
@@ -52,24 +78,44 @@ function loadConfig() {
 const config = loadConfig();
 const WEB_ROOT = path.join(ROOT, 'wallpaper');
 
+// The HUD passes its own PID. If that process disappears (for example because
+// Task Scheduler ended it), stop this backend instead of leaving an orphan
+// process behind. PID reuse is unlikely during the few seconds this matters.
+const parentArg = process.argv.find((a) => a.startsWith('--parent-pid='));
+const PARENT_PID = parentArg ? Number(parentArg.split('=')[1]) || 0 : 0;
+function parentAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err && err.code === 'EPERM';
+  }
+}
+
 /* ------------------------------------------------------------------- logs */
 
 const LOG_DIR = path.join(ROOT, 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'hud.log');
+const LOG_LIMIT = 2 * 1024 * 1024;
 fs.mkdirSync(LOG_DIR, { recursive: true });
+let logBytes = 0;
 
 function rotateLog() {
   try {
     const st = fs.statSync(LOG_FILE);
-    if (st.size > 2 * 1024 * 1024) fs.renameSync(LOG_FILE, path.join(LOG_DIR, 'hud.old.log'));
+    if (st.size > LOG_LIMIT) fs.renameSync(LOG_FILE, path.join(LOG_DIR, 'hud.old.log'));
   } catch {}
+  try { logBytes = fs.statSync(LOG_FILE).size; } catch { logBytes = 0; }
 }
 
 function log(message) {
   const line = `${new Date().toISOString()} ${message}`;
-  console.log(line);
+  writeConsole('log', line);
   try {
-    fs.appendFileSync(LOG_FILE, `${line}\n`);
+    const payload = `${line}\n`;
+    fs.appendFileSync(LOG_FILE, payload);
+    logBytes += Buffer.byteLength(payload);
+    if (logBytes > LOG_LIMIT) rotateLog();
   } catch {}
 }
 
@@ -343,8 +389,8 @@ function shutdown(signal) {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException', (err) => log(`uncaught: ${err.stack || err.message}`));
-process.on('unhandledRejection', (err) => log(`unhandled: ${err?.stack || err}`));
+process.on('uncaughtException', (err) => { try { log(`uncaught: ${err.stack || err.message}`); } catch {} });
+process.on('unhandledRejection', (err) => { try { log(`unhandled: ${err?.stack || err}`); } catch {} });
 
 rotateLog();
 log('Violet HUD starting');
@@ -361,14 +407,22 @@ server.on('error', (err) => {
 
 server.listen(config.port, config.host, () => {
   log(`listening on http://${config.host}:${config.port}`);
-  console.log('');
-  console.log('  Violet HUD');
-  console.log(`  browser preview : http://${config.host}:${config.port}/`);
-  console.log(`  wallpaper entry : wallpaper${path.sep}index.html`);
-  console.log(`  health          : http://${config.host}:${config.port}/api/health`);
-  console.log('');
+  writeConsole('log', '');
+  writeConsole('log', '  Violet HUD');
+  writeConsole('log', `  browser preview : http://${config.host}:${config.port}/`);
+  writeConsole('log', `  wallpaper entry : wallpaper${path.sep}index.html`);
+  writeConsole('log', `  health          : http://${config.host}:${config.port}/api/health`);
+  writeConsole('log', '');
   pollGpu();
   pollProxy();
   setInterval(tick, config.pollMs).unref();
+  if (PARENT_PID > 0) {
+    const parentWatch = setInterval(() => {
+      if (parentAlive(PARENT_PID)) return;
+      log('parent process exited; shutting down');
+      shutdown('parent-exit');
+    }, 5000);
+    parentWatch.unref?.();
+  }
   tick();
 });

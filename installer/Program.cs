@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace VioletDeskInstaller {
   internal static class Installer {
-    public const string Version = "1.0.0";
+    public const string Version = "1.0.1";
     // Product name: Violet Desk (Violet HUD + Violet Dock).
     public const string TaskHud = "VioletDesk-HUD";
     public const string TaskDock = "VioletDesk-Dock";

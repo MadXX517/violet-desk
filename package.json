@@ -1,6 +1,6 @@
 {
   "name": "violet-desk",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Violet Desk — a lightweight Windows performance HUD and desktop dock",

@@ -10,10 +10,13 @@ namespace VioletHud {
   // Owns the lifecycle of the Node.js backend (server/index.mjs).
   //
   // Start() is fire-and-forget:
-  //   1. If http://127.0.0.1:<port>/api/health already responds, the backend is
-  //      already running — skip launch and return immediately.
-  //   2. Otherwise locate node.exe, then spawn "node server/index.mjs --port=N"
-  //      in the workspace root.
+  //   1. If http://127.0.0.1:<port>/api/health already responds, monitor that
+  //      backend and take over with a fresh child if it later disappears. This
+  //      handles the short overlap after a previous HUD process was killed and
+  //      its backend is still shutting down.
+  //   2. Otherwise locate node.exe, then spawn "node server/index.mjs --port=N
+  //      --parent-pid=<our pid>" in the workspace root. The server exits by
+  //      itself if the HUD process disappears.
   //   3. Restart once if the process exits unexpectedly; give up after two
   //      consecutive failures so we never spin hard.
   //
@@ -84,10 +87,18 @@ namespace VioletHud {
 
     static async Task RunLoop(CancellationToken ct) {
       try {
-        // If the backend is already reachable skip launch entirely.
+        // If a backend is already reachable, keep watching it instead of
+        // walking away permanently. It can be a child of the previous HUD
+        // process that is about to notice its parent is gone and exit.
         if (await IsAlive(ct).ConfigureAwait(false)) {
-          Log.Write("node: backend already running, skipping launch");
-          return;
+          Log.Write("node: backend already running; monitoring it");
+          while (!ct.IsCancellationRequested) {
+            try { await Task.Delay(2000, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            if (!await IsAlive(ct).ConfigureAwait(false)) break;
+          }
+          if (ct.IsCancellationRequested) return;
+          Log.Write("node: existing backend stopped; starting own instance");
         }
 
         int attempts = 0;
@@ -144,6 +155,7 @@ namespace VioletHud {
         };
         psi.ArgumentList.Add(script);
         psi.ArgumentList.Add($"--port={_port}");
+        psi.ArgumentList.Add($"--parent-pid={Environment.ProcessId}");
         Process proc = Process.Start(psi);
         if (proc == null) { Log.Write("node: Process.Start returned null"); return null; }
 
