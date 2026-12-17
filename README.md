@@ -19,6 +19,13 @@ gracefully: missing sensors simply show `—`, and no PC vendor software is
 required. The Windows power plan shown in the HUD uses the plan's own friendly
 name, so vendor-specific plans work without hard-coded mappings.
 
+<p align="center">
+  <img src="docs/images/hud.png" alt="Violet HUD showing CPU, GPU, memory, network and disk data" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/dock.png" alt="Violet Dock with pinned and running application icons" width="100%">
+</p>
+
 > This is the vendor-neutral, open-source edition. All program files, process
 > names, mutexes, scheduled tasks and user-data folders use the Violet name.
 

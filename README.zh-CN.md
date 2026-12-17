@@ -11,6 +11,13 @@ Violet Desk 由两个独立程序组成，共用同一个本地传感器服务�
 
 面向**所有 Windows 10/11 x64 电脑**。缺少传感器时对应数值显示 `—`，不依赖任何电脑厂商的配套软件。HUD 的电源计划名称直接读取当前 Windows 电源计划的友好名称，厂商预设也能正常显示。
 
+<p align="center">
+  <img src="docs/images/hud.png" alt="Violet HUD 显示 CPU、GPU、内存、网络和磁盘数据" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/dock.png" alt="Violet Dock 固定与运行中的应用图标" width="100%">
+</p>
+
 ## 功能
 
 ### Violet HUD
